@@ -72,7 +72,9 @@ generalises consistently across the fleet rather than overfitting to a few machi
 The dataset is regenerated deterministically by the notebook (`SEED = 42`), so results
 are fully reproducible.
 
-## Model
+## Models
+
+### Unsupervised — anomaly detection
 
 **Isolation Forest** — chosen because failure data is scarce and expensive to label in
 real industrial settings. The algorithm isolates outliers by random partitioning,
@@ -84,6 +86,34 @@ IsolationForest(n_estimators=200, contamination=0.08, random_state=42)
 
 Trained on the eight raw sensor features plus `health_index`.
 
+### Supervised — regression and classification
+
+Three supervised models are trained on the same eight features with an 80/20 split and
+standardised inputs.
+
+| Model | Task | Target | Key result |
+|---|---|---|---|
+| Linear Regression | Regression | `remaining_useful_life_hours` | R² = 0.120, MAE = 11.19 h |
+| Bayesian Logistic Regression | Classification | `failure_event` | ROC-AUC = 0.986, recall = 1.000 |
+| SVM (RBF kernel) | Classification | `failure_event` | ROC-AUC = 0.982, recall = 0.909 |
+
+**On the imbalanced classes.** Only 2.2% of records are failure events, so a model that
+always predicts "no failure" would score 97.8% accuracy while catching nothing. Both
+classifiers therefore use `class_weight='balanced'` with stratified splits, and are
+evaluated on precision, recall and ROC-AUC rather than accuracy.
+
+**On the regression result.** The low R² is a property of the data rather than a
+modelling error: the simulator defines RUL as a countdown to the next scheduled failure
+timestamp, so it is driven by the event schedule rather than by sensor physics. The
+fitted coefficients remain physically sensible — `health_index` increases predicted
+life while vibration and temperature reduce it.
+
+**On the Bayesian treatment.** A Gaussian prior over the weights makes the MAP estimate
+equivalent to L2-regularised logistic regression; a Laplace approximation around that
+estimate recovers the posterior covariance, yielding 95% credible intervals per
+feature. These show that `health_index`, `pressure_bar` and `oil_level_pct` carry
+genuine evidence about failure, while `rpm` and `operating_load_hours` do not.
+
 ## Visualisations
 
 | File | Chart |
@@ -93,6 +123,8 @@ Trained on the eight raw sensor features plus `health_index`.
 | `slide7_line.png` | Fleet-wide detection stability |
 | `slide8_histogram.png` | Statistical distribution of detection rates |
 | `slide9_bar.png` | Actual failures vs captured anomalies |
+| `linear_regression_diagnostics.png` | Predicted vs actual RUL, residual distribution |
+| `classifier_comparison.png` | ROC curves and confusion matrices for both classifiers |
 
 ## Getting Started
 
@@ -119,7 +151,9 @@ smart-machine-health-monitor/
 ├── slide6_scatter.png
 ├── slide7_line.png
 ├── slide8_histogram.png
-└── slide9_bar.png
+├── slide9_bar.png
+├── linear_regression_diagnostics.png     # Regression diagnostics
+└── classifier_comparison.png             # Classifier ROC + confusion matrices
 ```
 
 ## Tech Stack
